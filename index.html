@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Pedidos Esquina</title>
+<meta name="theme-color" content="#1E3A8A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pedidos Esquina">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#1E3A8A;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  #marco{position:fixed;left:0;right:0;bottom:0;top:env(safe-area-inset-top);background:#F3F5FB}
+  #marco iframe{width:100%;height:100%;border:0;display:block;background:#F3F5FB}
+  .pantalla{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));background:#F3F5FB;text-align:center;color:#1F2937;z-index:5}
+  .pantalla img{width:120px;height:120px;margin-bottom:18px}
+  .pantalla h1{font-size:21px;color:#1E3A8A;margin-bottom:8px}
+  .pantalla p{font-size:15px;color:#4B5563;max-width:340px;line-height:1.45}
+  .pantalla input{width:100%;max-width:360px;margin-top:18px;padding:14px;border:2px solid #C7D2FE;border-radius:14px;font-size:15px;outline:none}
+  .pantalla input:focus{border-color:#2563EB}
+  .pantalla button{width:100%;max-width:360px;margin-top:12px;padding:14px;border:0;border-radius:14px;background:#1E3A8A;color:#fff;font-size:16px;font-weight:600}
+  .pantalla button.sec{background:#fff;color:#1E3A8A;border:2px solid #C7D2FE}
+  .pantalla .error{color:#B91C1C;font-size:14px;margin-top:10px;min-height:18px}
+  .oculto{display:none!important}
+  #splash{transition:opacity .3s}
+  .girando{width:30px;height:30px;border:3px solid #C7D2FE;border-top-color:#1E3A8A;border-radius:50%;animation:g 1s linear infinite;margin-top:18px}
+  @keyframes g{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="marco"></div>
+
+<div id="splash" class="pantalla">
+  <img src="logo.png" alt="">
+  <h1>La Esquina del Ahorro</h1>
+  <div class="girando"></div>
+</div>
+
+<div id="pedirLink" class="pantalla oculto">
+  <img src="logo.png" alt="">
+  <h1>Pedidos Esquina</h1>
+  <p>Pega aquí el link de la app que te mandó la encargada (Local, Bodega o Jefa). Se pide solo una vez.</p>
+  <input id="campo" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/…">
+  <div id="error" class="error"></div>
+  <button id="guardar">Entrar</button>
+  <button id="pegar" class="sec">📋 Pegar el link copiado</button>
+</div>
+
+<div id="sinRed" class="pantalla oculto">
+  <img src="logo.png" alt="">
+  <h1>Sin internet</h1>
+  <p>La app necesita internet para leer la planilla. Revisa el wifi o los datos y vuelve a intentar.</p>
+  <button id="reintentar">Volver a intentar</button>
+</div>
+
+<script>
+(function () {
+  // Direccion de la app (implementacion de Apps Script). La clave NO va aqui: cada telefono la guarda al pegar su link.
+  var BASE = 'https://script.google.com/macros/s/AKfycby1M6yOSassyIX2zDN3wyXEEwTm7cm0My0M2YG8JO8p_t8bH-74B9RHOCJ251RAY2igsg/exec';
+  var LLAVE = 'pedidosEsquina.link';
+
+  function $(id) { return document.getElementById(id); }
+  function leer() { try { return localStorage.getItem(LLAVE) || ''; } catch (e) { return ''; } }
+  function guardar(v) { try { localStorage.setItem(LLAVE, v); } catch (e) {} }
+  function borrar() { try { localStorage.removeItem(LLAVE); } catch (e) {} }
+
+  // Acepta: link completo de la app, solo la clave (local-xxxx), o #k=clave en la direccion.
+  function aLink(texto) {
+    var t = String(texto || '').trim();
+    if (!t) return '';
+    var m = t.match(/https:\/\/script\.google\.com\/[^\s"'<>]*\/exec\?[^\s"'<>]*k=[A-Za-z0-9_-]+/);
+    if (m) {
+      var u = m[0].replace(/\/a\/macros\/[^/]+\/s\//, '/macros/s/');
+      var k = u.match(/[?&]k=([A-Za-z0-9_-]+)/)[1];
+      return u.split('?')[0] + '?k=' + k;
+    }
+    var c = t.replace(/^#?k=/, '');
+    if (/^(local|bodega|todo)-[A-Za-z0-9_-]+$/.test(c)) return BASE + '?k=' + c;
+    return '';
+  }
+
+  function mostrar(id) {
+    ['splash', 'pedirLink', 'sinRed'].forEach(function (x) { $(x).classList.toggle('oculto', x !== id); });
+  }
+
+  function abrir() {
+    var link = leer();
+    if (!link) { $('marco').innerHTML = ''; mostrar('pedirLink'); return; }
+    if (navigator.onLine === false) { mostrar('sinRed'); return; }
+    mostrar('splash');
+    var f = document.createElement('iframe');
+    f.src = link;
+    f.title = 'Pedidos';
+    f.setAttribute('allow', 'web-share; clipboard-write; clipboard-read');
+    f.addEventListener('load', function () {
+      $('splash').style.opacity = '0';
+      setTimeout(function () { mostrar(null); $('splash').style.opacity = '1'; }, 300);
+    });
+    $('marco').innerHTML = '';
+    $('marco').appendChild(f);
+  }
+
+  // #salir o #cambiar en la direccion: olvida el link guardado en este telefono.
+  function leerDireccion() {
+    var h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if (h === 'salir' || h === 'cambiar') borrar();
+    else if (h) { var l = aLink(h); if (l) guardar(l); }
+    if (h) history.replaceState(null, '', location.pathname);
+    return !!h;
+  }
+  leerDireccion();
+  window.addEventListener('hashchange', function () { if (leerDireccion()) abrir(); });
+
+  $('guardar').addEventListener('click', function () {
+    var l = aLink($('campo').value);
+    if (!l) { $('error').textContent = 'Ese link no sirve. Copia el link completo de la app.'; return; }
+    $('error').textContent = '';
+    guardar(l); abrir();
+  });
+  $('campo').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('guardar').click(); });
+  $('pegar').addEventListener('click', function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { $('campo').focus(); $('error').textContent = 'Mantén apretado el cuadro y elige Pegar.'; return; }
+    navigator.clipboard.readText().then(function (t) { $('campo').value = t; $('guardar').click(); })
+      .catch(function () { $('campo').focus(); $('error').textContent = 'Mantén apretado el cuadro y elige Pegar.'; });
+  });
+  $('reintentar').addEventListener('click', abrir);
+  window.addEventListener('online', function () { if (!$('sinRed').classList.contains('oculto')) abrir(); });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  abrir();
+})();
+</script>
+</body>
+</html>
